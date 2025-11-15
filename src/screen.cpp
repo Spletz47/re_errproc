@@ -7,7 +7,7 @@
 
 #include <error.cpp>
 
-#define THRESH 2147483648.0;
+#define THRESH 2147483648.0; // I decided to make this a defined value after I'd already defined it in a bunch of functions so I need to go back
 
 typedef enum _screenTarget {
    SCREEN_TARGET_TV = 0;
@@ -56,24 +56,25 @@ typedef struct _Screen {
     uint32_t height;            // display height (alias: TVHeightY)
     uint32_t pitch;             // bytes per row (width * 4 typically)
     uint32_t width2;            // duplicate or aligned width (sometimes same as width)
-    uint32_t unk_5;             ]
+    uint32_t unk_5;             
     uint32_t unk_6;             
-    uint32_t unk_7;             ]
+    uint32_t unk_7;             
     uint32_t unk_8;             
-    uint32_t modeValue;         // e.g. 1, 2, 3, 5  (matches tvMode logic)
-    uint32_t pixelFormat;       // always set to 2 (likely bytes/pixel or color format)
-    uint32_t unk_0b;            ]
-    uint32_t unk_0c;            ]
+    uint32_t modeValue;         // e.g. 1, 2, 3, 5  (matches tvMode)
+    uint32_t pixelFormat;       // always set to 2 (likely bytes/pixel or colour format)
+    uint32_t unk_0b;            
+    uint32_t unk_0c;            
     uint32_t buffersize;        // total bytes = width * height * 4
     uint32_t bufPtr0;           // pointer to start of framebuffer
-    uint32_t bufPtr1;           // same as bufPtr0 or another surface
+    uint32_t bufPtr1;           // same as bufPtr0
     uint32_t bufEnd;            // bufPtr + bufferBytes
-    uint32_t unk_11;            // same as bufEnd or secondary pointer
+    uint32_t unk_11;            // same as bufEnd
     uint32_t unk_12;
     uint32_t unk_13;
 } _Screen;
 
 //temp
+//included in scffnd_ScalableFontEngine.h
 struct ScGlyphMap{
 	//
 	void*     pInternal;
@@ -172,9 +173,12 @@ int ScreenCallbackAcquiredForeground(void) {
   unkAvmAttrs[3] = 2;
   AVMSetRenderAttr(2, 0, &unkAvmAttrs, 1); //shift bytes per pixel by 2, RGBA8 format (basically either R8_G8_B8_A8_UNORM or R8_G8_B8_A8_SRGB)
   int res = AVMGetTvScanMode(&TVRes);
-    if (res == 0) {
+  
+  #ifdef DEBUG
+  if (res == 0) {
     OSPanic("screen.cpp", 0x13a, "Failed assertion !\"SCREEN: AVM get scan mode is failed.\\n\"") //in debug build. Weird because the function can only return 1
   }
+  #endif
 
   vsyncCallback = &__VsyncCallback60;
     if (TVRes == AVM_TV_RESOLUTION_576I) {
@@ -229,9 +233,12 @@ void ScreenInit(void) {
     unkAvmAttrs[3] = 3;
     AVMSetRenderAttr(2, 0, &unkAvmAttrs, 1); //shift bytes per pixel by 2, RGBA8 format (basically either R8_G8_B8_A8_UNORM or R8_G8_B8_A8_SRGB)
     int res = AVMGetTvScanMode(&TVRes);
+
+    #ifdef DEBUG
     if (res == 0) {
         OSPanic("screen.cpp", 0x16f, "Failed assertion !\"SCREEN: AVM get scan mode is failed.\\n\"");
     }
+    #endif
 
     //set Vsync callback
     vsyncCallback = &__VsyncCallback60;
@@ -274,7 +281,7 @@ void __FontInitImpl(_screenTarget screen, OSSharedDataType shared, uint scale, u
     OSInitMutex(&mutex);
     OSLockMutex(&mutex);
     if ((screen != SCREEN_TARGET_TV) || ((TVRes != AVM_TV_RESOLUTION_480I && (TVRes != AVM_TV_RESOLUTION_576I)))) goto LoadSharedData;
-    //I have written these operations very inconsistently accross this decompilation as I am lazy. Need to go back and fix stuff up where needed
+    //I have written these operations very inconsistently accross this decompilation as I am lazy. Need to go back and fix stuff up where necessary.
     const double THRESH = 2147483648.0;
     const double VAL = (2.0 / 3.0);
     float fScale = (float)((double)(uint32_t)scale * VAL);
@@ -303,7 +310,19 @@ void __FontInitImpl(_screenTarget screen, OSSharedDataType shared, uint scale, u
     LoadSharedData:
     void* sharedData = 0;
     uint32_t sharedSize = 0;
+
+    #ifdef NDEBUG
+    //NDEBUG build does not get a result value
     OSGetSharedData(shared, 0, &sharedData, &sharedSize);
+    #endif
+
+    #ifdef DEBUG
+    uint32_t sharedRes = OSGetSharedData(shared, 0, &sharedData, &sharedSize);
+    if (sharedRes = false) {
+      OSPanic("screen.cpp",0x3f4, "Failed assertion !\"SCREEN: Shared Font data coult not be located.\\n\"");
+    }
+    #endif
+
     scffnd::ScalableFontEngine::LoadFont(sharedData, 0, sharedSize, ScreenFont);
     s32 err = scffnd::ScalableFontEngine::GetError();
     uint32_t res = __CheckScFontError(err, "LoadFont");
@@ -355,6 +374,7 @@ void ScreenFontInitEx(_screenTarget screen, OSSharedDataType shared, uint size, 
 }
 
 //__TVCnfInit(_Screen *, void *, _ScreenTVMode)
+//I've just copy pasted this down exactly (for now) because this is slightly tedious
 void __TVCnfInit(_Screen* TVBuffer, void* buf, int tvMode) {
 
   void *pvVar1;
@@ -949,6 +969,7 @@ void ScreenFlipBuffersEx(_screenTarget screen) {
   void* currBuf = __GetCurrBufferEA(screen);
   DCFlushRange(curBuf, flipState->bufferSize);
 
+  #ifdef NDEBUG
   if (screen = SCREEN_TARGET_TV) {
     void* r3 = __GetCurrBufferEa(SCREEN_TARGET_TV);
     uint32_t val = OSEffectiveToPhysical(r3);
@@ -959,13 +980,39 @@ void ScreenFlipBuffersEx(_screenTarget screen) {
     r3 = __GetCurrBufferEa(SCREEN_TARGET_DRC);
     uint32_t val = OSEffectiveToPhysical(r3);
     AVMFlipDRCScanBufferEx(1, 0, val);
-    // supports 2 DRCs!
+    //supports 2 DRCs!
       if (DRCBuffer.modeValue == 2) {
         r3 = __GetCurrBufferEa(SCREEN_TARGET_DRC);
         val = OSEffectiveToPhysical(r3);
         AVMFlipDRCScanBufferEx(2, 1, val);
       }
     }
+  #endif
+
+  #ifdef DEBUG
+  if (screen = SCREEN_TARGET_TV) {
+    void* r3 = __GetCurrBufferEa(SCREEN_TARGET_TV);
+    uint32_t val = OSEffectiveToPhysical(r3);
+    uint32_t res = AVMFlipTVScanBufferEx(1, 1, val);
+  }
+
+  if (screen = SCREEN_TARGET_DRC) {
+    r3 = __GetCurrBufferEa(SCREEN_TARGET_DRC);
+    val = OSEffectiveToPhysical(r3);
+    res = AVMFlipDRCScanBufferEx(1, 0, val);
+    //supports 2 DRCs!
+      if (DRCBuffer.modeValue == 2) {
+        r3 = __GetCurrBufferEa(SCREEN_TARGET_DRC);
+        val = OSEffectiveToPhysical(r3);
+        uint32_t drc2Res = AVMFlipDRCScanBufferEx(2, 1, val);
+        res = res & drc2Res;
+      }
+    }
+    if (res == 0) {
+      OSPanic("screen.cpp",0x1df, "Failed assertion !\"SCREEN: AVM flip scan buffer is failed.\\n\"");
+    }
+  #endif
+
 return;
 }
 

@@ -29,6 +29,7 @@
 #define MAX_ERROR_MESSAGE_LINES 9
 #define MAX_ERROR_LINE_LENGTH 1024
 
+// Not entirely sure if these messages should be in a separate file
 static const char* errorMessageJapanese[] = {
   "エラーコード",
   "エラーが発生しました｡\n\n本体の電源ボタンを4秒以上押して\n電源をOFFにしてください｡",
@@ -460,8 +461,18 @@ MCPSystemVersion version;
 }
 
 SCILastError lastErr;
-int GetConsoleInformation(GetConsoleInfoArg args) {
+int GetConsoleInformation(int intArg, GetConsoleInfoArg *args) {
   Message_st dispMsg = args->msg;
+  
+  #ifdef DEBUG
+  if (intArg != 1) {
+    OSPanic("error.cpp",0xe3,"Failed assertion intArg == 1");
+  }
+  if (args == NULL) {
+    OSPanic("error.cpp",0xe4,"Failed assertion ptrArg != NULL");
+  }
+  #endif
+
   int res = GetSystemInformation(dispMsg);
   if (res != 0) {
     OSReport("ERRPC: System version: %s\n", dispMsg->version);
